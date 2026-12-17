@@ -9,8 +9,8 @@ import { Alert } from '@/components/PageShell';
 
 // Public demo accounts created by `npm run db:seed` (sample data only).
 const DEMO_ACCOUNTS = [
-  { label: 'Demo shopper', email: 'demo.user@acxiom.test', password: 'demo1234' },
-  { label: 'Demo vendor', email: 'demo.vendor@acxiom.test', password: 'demo1234' },
+  { label: 'Demo shopper', email: 'demo.user@eventnest.test', password: 'demo1234' },
+  { label: 'Demo vendor', email: 'demo.vendor@eventnest.test', password: 'demo1234' },
 ];
 
 export default function LoginPage() {

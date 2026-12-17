@@ -1,13 +1,13 @@
-# Technical Event Management System
+# EventNest – Event Management System
 
 A full-stack event marketplace with three roles. **Users** browse event vendors (catering, florists, decoration, lighting), order services and manage a guest list. **Vendors** list products and process orders. **Admins** manage everyone.
 
-**Live demo:** https://acxiom-event-management.vercel.app
+**Live demo:** https://eventnest-planner.vercel.app
 
 | Demo account | Email | Password |
 | --- | --- | --- |
-| Shopper | `demo.user@acxiom.test` | `demo1234` |
-| Vendor | `demo.vendor@acxiom.test` | `demo1234` |
+| Shopper | `demo.user@eventnest.test` | `demo1234` |
+| Vendor | `demo.vendor@eventnest.test` | `demo1234` |
 
 The login page also has one-click demo buttons. All vendors and products are sample data, and no real payment is taken.
 

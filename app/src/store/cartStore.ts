@@ -70,7 +70,7 @@ export const useCartStore = create<CartStore>()(
       getItemCount: () => get().items.reduce((count, item) => count + item.quantity, 0),
     }),
     {
-      name: 'acxiom-cart',
+      name: 'eventnest-cart',
       // Loaded after the first render by <StoreHydrator /> to avoid SSR mismatches.
       skipHydration: true,
       storage: createJSONStorage(() => localStorage),

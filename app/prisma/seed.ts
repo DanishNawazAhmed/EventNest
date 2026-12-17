@@ -5,8 +5,8 @@
  *   npm run db:seed
  *
  * Demo logins (shown on the login page):
- *   demo.user@acxiom.test   / demo1234   (customer)
- *   demo.vendor@acxiom.test / demo1234   (vendor: Spice Route Caterers)
+ *   demo.user@eventnest.test   / demo1234   (customer)
+ *   demo.vendor@eventnest.test / demo1234   (vendor: Spice Route Caterers)
  */
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
@@ -29,7 +29,7 @@ type SeedVendor = {
 
 const VENDORS: SeedVendor[] = [
   {
-    email: 'demo.vendor@acxiom.test',
+    email: 'demo.vendor@eventnest.test',
     ownerName: 'Demo Vendor',
     login: true,
     businessName: 'Spice Route Caterers',
@@ -43,7 +43,7 @@ const VENDORS: SeedVendor[] = [
     ],
   },
   {
-    email: 'bloom.florist@acxiom.test',
+    email: 'bloom.florist@eventnest.test',
     ownerName: 'Bloom Owner',
     login: false,
     businessName: 'Bloom & Petal Florists',
@@ -56,7 +56,7 @@ const VENDORS: SeedVendor[] = [
     ],
   },
   {
-    email: 'urban.decor@acxiom.test',
+    email: 'urban.decor@eventnest.test',
     ownerName: 'Decor Owner',
     login: false,
     businessName: 'Urban Decor Studio',
@@ -69,7 +69,7 @@ const VENDORS: SeedVendor[] = [
     ],
   },
   {
-    email: 'glow.lights@acxiom.test',
+    email: 'glow.lights@eventnest.test',
     ownerName: 'Lighting Owner',
     login: false,
     businessName: 'Glow Event Lighting',
@@ -87,9 +87,9 @@ async function main() {
   const demoHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
   await prisma.user.upsert({
-    where: { email: 'demo.user@acxiom.test' },
+    where: { email: 'demo.user@eventnest.test' },
     update: {},
-    create: { email: 'demo.user@acxiom.test', name: 'Demo User', role: 'USER', passwordHash: demoHash },
+    create: { email: 'demo.user@eventnest.test', name: 'Demo User', role: 'USER', passwordHash: demoHash },
   });
 
   for (const v of VENDORS) {

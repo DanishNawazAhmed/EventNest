@@ -30,7 +30,7 @@ export const useAuthStore = create<AuthStore>()(
       logout: () => set({ user: null, token: null }),
     }),
     {
-      name: 'acxiom-auth',
+      name: 'eventnest-auth',
       // Loaded after the first render by <StoreHydrator /> to avoid SSR mismatches.
       skipHydration: true,
       storage: createJSONStorage(() => localStorage),

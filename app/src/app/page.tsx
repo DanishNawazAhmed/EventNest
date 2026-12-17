@@ -13,7 +13,7 @@ export default function Home() {
     <div className="container-page flex items-center justify-center px-4 py-12">
       <div className="card w-full max-w-lg">
         <div className="text-center">
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-800 mb-4">Event Management System</h1>
+          <h1 className="text-3xl sm:text-4xl font-bold text-gray-800 mb-4">EventNest</h1>
           <p className="text-gray-600 mb-6">
             Plan your event in one place: book caterers, florists, decorators and lighting, track
             every order, and manage your guest list.
