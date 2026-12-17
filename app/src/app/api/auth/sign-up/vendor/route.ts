@@ -1,67 +1,51 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth';
-
-const prisma = new PrismaClient();
+import { badRequest, cleanString, isEmail, readJson, VENDOR_CATEGORIES } from '@/lib/validate';
 
 export async function POST(request: NextRequest) {
   try {
-    const { name, email, password, businessName, category, address } =
-      await request.json();
+    const body = await readJson(request);
+    if (!body) return badRequest('Invalid request body');
 
-    // Validate input
+    const name = cleanString(body.name, 100);
+    const email = cleanString(body.email, 254).toLowerCase();
+    const password = typeof body.password === 'string' ? body.password : '';
+    const businessName = cleanString(body.businessName, 120);
+    const category = cleanString(body.category, 30).toUpperCase();
+    const address = cleanString(body.address, 200);
+
     if (!name || !email || !password || !businessName || !category || !address) {
-      return NextResponse.json(
-        { message: 'Missing required fields' },
-        { status: 400 }
-      );
+      return badRequest('Missing required fields');
+    }
+    if (!isEmail(email)) return badRequest('Please enter a valid email');
+    if (password.length < 6 || password.length > 100) {
+      return badRequest('Password must be 6 to 100 characters');
+    }
+    if (!(VENDOR_CATEGORIES as readonly string[]).includes(category)) {
+      return badRequest('Invalid category');
     }
 
-    // Check if user already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
-    });
-
+    const existingUser = await prisma.user.findUnique({ where: { email } });
     if (existingUser) {
-      return NextResponse.json(
-        { message: 'User with this email already exists' },
-        { status: 409 }
-      );
+      return NextResponse.json({ message: 'User with this email already exists' }, { status: 409 });
     }
 
-    // Hash password
-    const passwordHash = await hashPassword(password);
-
-    // Create user and vendor in a transaction
     const user = await prisma.user.create({
       data: {
         name,
         email,
-        passwordHash,
+        passwordHash: await hashPassword(password),
         role: 'VENDOR',
         contactDetails: businessName,
-        vendors: {
-          create: {
-            businessName,
-            category,
-            address,
-          },
-        },
-      },
-      include: {
-        vendors: true,
+        vendors: { create: { businessName, category, address } },
       },
     });
 
     return NextResponse.json(
       {
         message: 'Vendor account created successfully',
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-        },
+        user: { id: user.id, email: user.email, name: user.name, role: user.role },
       },
       { status: 201 }
     );
@@ -71,7 +55,5 @@ export async function POST(request: NextRequest) {
       { message: 'An error occurred during vendor sign-up' },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 }

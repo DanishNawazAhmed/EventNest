@@ -1,90 +1,127 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// Prisma schema for the Event Management System.
+// Uses PostgreSQL (for example a free Neon database) so data survives on Vercel.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Direct (non-pooled) connection used only by `prisma migrate`.
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 model User {
-  id    Int     @id @default(autoincrement())
-  email String  @unique
-  passwordHash String
-  role  String  @default("USER")
-  name  String
+  id             Int     @id @default(autoincrement())
+  email          String  @unique
+  passwordHash   String
+  role           String  @default("USER") // USER | VENDOR | ADMIN
+  name           String
   contactDetails String?
-  
+
   vendors Vendor[]
-  orders Order[]
-  
+  orders  Order[]
+  guests  Guest[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model Vendor {
-  id Int @id @default(autoincrement())
-  userId Int @unique
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  id     Int  @id @default(autoincrement())
+  userId Int  @unique
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   businessName String
-  category String
-  address String
-  
+  category     String
+  address      String
+
   products Product[]
-  orders Order[]
-  
+  orders   Order[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([category])
 }
 
 model Product {
-  id Int @id @default(autoincrement())
+  id       Int    @id @default(autoincrement())
   vendorId Int
-  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  
-  name String
-  price Float
-  imageUrl String?
+  vendor   Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  name        String
+  price       Float
+  imageUrl    String?
   description String?
-  
+
   orderItems OrderItem[]
-  
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([vendorId])
 }
 
 model Order {
-  id Int @id @default(autoincrement())
-  userId Int
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       Int    @id @default(autoincrement())
+  userId   Int
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   vendorId Int
-  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  
-  status String @default("PENDING")
-  totalAmount Float
+  vendor   Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  // PENDING | RECEIVED | READY_FOR_SHIPPING | OUT_FOR_DELIVERY | DELIVERED | CANCELLED
+  status        String  @default("PENDING")
+  totalAmount   Float
   paymentMethod String?
-  
+
+  // Delivery details captured at checkout
+  shippingName    String?
+  shippingEmail   String?
+  shippingAddress String?
+  shippingCity    String?
+  shippingState   String?
+  shippingPinCode String?
+
   orderItems OrderItem[]
-  
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([vendorId])
 }
 
 model OrderItem {
-  id Int @id @default(autoincrement())
-  orderId Int
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId Int
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  
-  quantity Int
+  id        Int     @id @default(autoincrement())
+  orderId   Int
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // Kept as a snapshot so past orders still show the item after a product is deleted.
+  productId   Int?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String
+
+  quantity        Int
   priceAtPurchase Float
-  
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
+// Guests a user invites to their event (RSVP tracking).
+model Guest {
+  id     Int  @id @default(autoincrement())
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name  String
+  email String?
+  phone String?
+  rsvp  String  @default("INVITED") // INVITED | ATTENDING | DECLINED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}

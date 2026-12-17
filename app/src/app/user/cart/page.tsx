@@ -1,185 +1,101 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useCartStore } from '@/store/cartStore';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useCartStore } from '@/store/cartStore';
+import { useRequireAuth } from '@/components/useRequireAuth';
+import PageShell, { HeaderLink, Loading } from '@/components/PageShell';
+import { formatINR } from '@/lib/api';
 
 export default function CartPage() {
-  const router = useRouter();
-  const { items, removeItem, updateQuantity, getTotal } = useCartStore();
-  const [mounted, setMounted] = useState(false);
+  const { ready } = useRequireAuth('USER');
+  const { items, removeItem, updateQuantity, clearCart } = useCartStore();
+  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
-  useEffect(() => {
-    setMounted(true);
-    const token = localStorage.getItem('authToken');
-    if (!token) {
-      router.push('/login');
-    }
-  }, [router]);
-
-  if (!mounted) return null;
+  if (!ready) return <Loading />;
 
   return (
-    <div className="container-page min-h-screen">
-      {/* Header */}
-      <div className="bg-primary text-white shadow-md">
-        <div className="max-w-7xl mx-auto px-6 py-6">
-          <div className="flex justify-between items-center">
-            <h1 className="text-3xl font-bold">Shopping Cart</h1>
-            <Link href="/user/home">
-              <button className="px-6 py-2 bg-white text-primary rounded-lg font-medium hover:bg-gray-100 transition-colors">
-                Back to Home
+    <PageShell title="Shopping Cart" actions={<HeaderLink href="/user/home">Back to Home</HeaderLink>}>
+      {items.length === 0 ? (
+        <div className="card text-center py-12">
+          <p className="text-gray-600 text-lg mb-4">Your cart is empty</p>
+          <Link href="/user/marketplace" className="btn-primary inline-block">
+            Continue Shopping
+          </Link>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-4">
+            {items.map((item) => (
+              <div key={item.productId} className="card flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-gray-800">{item.name}</p>
+                  {item.vendorName && <p className="text-xs text-gray-500">by {item.vendorName}</p>}
+                  <p className="text-sm text-gray-600 mt-1">{formatINR(item.price)} each</p>
+                </div>
+                <div className="flex items-center gap-2" aria-label={`Quantity for ${item.name}`}>
+                  <button
+                    onClick={() => updateQuantity(item.productId, item.quantity - 1)}
+                    className="w-8 h-8 bg-gray-200 rounded hover:bg-gray-300"
+                    aria-label="Decrease quantity"
+                  >
+                    −
+                  </button>
+                  <span className="w-10 text-center font-medium">{item.quantity}</span>
+                  <button
+                    onClick={() => updateQuantity(item.productId, item.quantity + 1)}
+                    className="w-8 h-8 bg-gray-200 rounded hover:bg-gray-300"
+                    aria-label="Increase quantity"
+                  >
+                    +
+                  </button>
+                </div>
+                <p className="font-semibold sm:w-28 sm:text-right">{formatINR(item.price * item.quantity)}</p>
+                <button
+                  onClick={() => removeItem(item.productId)}
+                  className="text-red-600 hover:text-red-800 font-semibold text-sm"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+
+            <div className="flex flex-wrap gap-3 pt-2">
+              <Link href="/user/marketplace" className="btn-secondary">
+                Continue Shopping
+              </Link>
+              <button
+                onClick={() => confirm('Remove all items from your cart?') && clearCart()}
+                className="px-4 py-2 rounded-lg font-semibold text-red-600 hover:bg-red-50"
+              >
+                Empty cart
               </button>
-            </Link>
+            </div>
+          </div>
+
+          <div>
+            <div className="card lg:sticky lg:top-6">
+              <h2 className="text-2xl font-bold text-gray-800 mb-6">Order Summary</h2>
+              <div className="space-y-3 mb-6 border-b pb-4">
+                {items.map((item) => (
+                  <div key={item.productId} className="flex justify-between gap-3 text-sm">
+                    <span className="text-gray-600">
+                      {item.name} × {item.quantity}
+                    </span>
+                    <span className="font-semibold whitespace-nowrap">{formatINR(item.price * item.quantity)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-between items-center mb-6 text-lg">
+                <span className="font-bold text-gray-800">Grand Total:</span>
+                <span className="text-2xl font-bold text-primary">{formatINR(total)}</span>
+              </div>
+              <Link href="/user/checkout" className="btn-primary block w-full text-center">
+                Proceed to Checkout
+              </Link>
+            </div>
           </div>
         </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        {items.length === 0 ? (
-          <div className="card text-center py-12">
-            <p className="text-gray-600 text-lg mb-4">Your cart is empty</p>
-            <Link href="/user/marketplace">
-              <button className="btn-primary inline-block">
-                Continue Shopping
-              </button>
-            </Link>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Cart Items */}
-            <div className="lg:col-span-2">
-              <div className="card overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="text-left py-3 px-4 font-semibold">
-                        Product
-                      </th>
-                      <th className="text-left py-3 px-4 font-semibold">
-                        Price
-                      </th>
-                      <th className="text-left py-3 px-4 font-semibold">
-                        Quantity
-                      </th>
-                      <th className="text-left py-3 px-4 font-semibold">
-                        Total
-                      </th>
-                      <th className="text-left py-3 px-4 font-semibold">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((item) => (
-                      <tr key={item.productId} className="border-b hover:bg-gray-50">
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-3">
-                            {item.imageUrl && (
-                              <img
-                                src={item.imageUrl}
-                                alt={item.name}
-                                className="w-12 h-12 object-cover rounded"
-                              />
-                            )}
-                            <div>
-                              <p className="font-semibold text-gray-800">
-                                {item.name}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">₹{item.price}</td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() =>
-                                updateQuantity(
-                                  item.productId,
-                                  Math.max(1, item.quantity - 1)
-                                )
-                              }
-                              className="px-2 py-1 bg-gray-200 rounded hover:bg-gray-300"
-                            >
-                              −
-                            </button>
-                            <span className="w-8 text-center">
-                              {item.quantity}
-                            </span>
-                            <button
-                              onClick={() =>
-                                updateQuantity(item.productId, item.quantity + 1)
-                              }
-                              className="px-2 py-1 bg-gray-200 rounded hover:bg-gray-300"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 font-semibold">
-                          ₹{(item.price * item.quantity).toFixed(2)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <button
-                            onClick={() => removeItem(item.productId)}
-                            className="text-red-600 hover:text-red-800 font-semibold"
-                          >
-                            Remove
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="mt-6">
-                <Link href="/user/marketplace">
-                  <button className="btn-secondary">Continue Shopping</button>
-                </Link>
-              </div>
-            </div>
-
-            {/* Order Summary */}
-            <div>
-              <div className="card sticky top-20">
-                <h2 className="text-2xl font-bold text-gray-800 mb-6">
-                  Order Summary
-                </h2>
-
-                <div className="space-y-4 mb-6 border-b pb-4">
-                  {items.map((item) => (
-                    <div
-                      key={item.productId}
-                      className="flex justify-between text-sm"
-                    >
-                      <span className="text-gray-600">
-                        {item.name} × {item.quantity}
-                      </span>
-                      <span className="font-semibold">
-                        ₹{(item.price * item.quantity).toFixed(2)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex justify-between items-center mb-6 text-lg">
-                  <span className="font-bold text-gray-800">Grand Total:</span>
-                  <span className="text-2xl font-bold text-primary">
-                    ₹{getTotal().toFixed(2)}
-                  </span>
-                </div>
-
-                <Link href="/user/checkout" className="w-full">
-                  <button className="btn-primary w-full">Proceed to Checkout</button>
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </PageShell>
   );
 }

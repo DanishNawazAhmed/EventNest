@@ -1,45 +1,44 @@
 'use client';
 
 import Link from 'next/link';
+import { formatINR } from '@/lib/api';
 
-interface OrderSuccessModalProps {
-  isOpen: boolean;
+export interface SuccessData {
   totalAmount: number;
+  orderIds: number[];
   shippingDetails: {
     name: string;
     address: string;
     city: string;
     state: string;
+    pinCode: string;
     paymentMethod: string;
   };
-  onClose: () => void;
 }
 
-export default function OrderSuccessModal({
-  isOpen,
-  totalAmount,
-  shippingDetails,
-  onClose,
-}: OrderSuccessModalProps) {
-  if (!isOpen) return null;
+/** Shown after checkout succeeds. */
+export default function OrderSuccessModal({ data }: { data: SuccessData }) {
+  const { totalAmount, orderIds, shippingDetails } = data;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-2xl p-8 max-w-md mx-4">
-        {/* Thank You Message */}
-        <div className="text-center mb-8">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true">
+      <div className="bg-white rounded-lg shadow-2xl p-6 sm:p-8 w-full max-w-md max-h-full overflow-y-auto">
+        <div className="text-center mb-6">
           <div className="text-6xl mb-4">🎉</div>
           <h2 className="text-3xl font-bold text-gray-800 mb-2">THANK YOU!</h2>
-          <p className="text-gray-600">Your order has been placed successfully</p>
+          <p className="text-gray-600">
+            Your order{orderIds.length > 1 ? 's have' : ' has'} been placed successfully
+          </p>
+          <p className="text-sm text-gray-500 mt-1">
+            Order {orderIds.map((id) => `#${id}`).join(', ')}
+          </p>
         </div>
 
-        {/* Total Amount */}
         <div className="bg-primary text-white rounded-lg p-6 mb-6 text-center">
-          <p className="text-gray-200 mb-2">TOTAL AMOUNT</p>
-          <p className="text-4xl font-bold">₹{totalAmount.toFixed(2)}</p>
+          <p className="text-blue-100 mb-2">TOTAL AMOUNT</p>
+          <p className="text-4xl font-bold">{formatINR(totalAmount)}</p>
         </div>
 
-        {/* Shipping Details */}
         <div className="bg-gray-50 rounded-lg p-6 mb-6">
           <h3 className="font-bold text-gray-800 mb-4">Shipping Details</h3>
           <div className="space-y-3 text-sm">
@@ -50,34 +49,24 @@ export default function OrderSuccessModal({
             <div>
               <p className="text-gray-600">Address</p>
               <p className="font-semibold text-gray-800">
-                {shippingDetails.address}, {shippingDetails.city}, {shippingDetails.state}
+                {shippingDetails.address}, {shippingDetails.city}, {shippingDetails.state} - {shippingDetails.pinCode}
               </p>
             </div>
             <div>
               <p className="text-gray-600">Payment Method</p>
               <p className="font-semibold text-gray-800">
-                {shippingDetails.paymentMethod === 'CASH'
-                  ? 'Cash on Delivery'
-                  : 'UPI Payment'}
+                {shippingDetails.paymentMethod === 'CASH' ? 'Cash on Delivery' : 'UPI Payment'}
               </p>
             </div>
           </div>
         </div>
 
-        {/* CTA Buttons */}
         <div className="space-y-3">
-          <Link href="/user/marketplace" className="w-full">
-            <button
-              onClick={onClose}
-              className="btn-primary w-full py-3 text-lg"
-            >
-              Continue Shopping
-            </button>
+          <Link href="/user/my-orders" className="btn-primary block w-full py-3 text-lg text-center">
+            Track My Orders
           </Link>
-          <Link href="/user/my-orders" className="w-full">
-            <button className="btn-secondary w-full py-3">
-              View Orders
-            </button>
+          <Link href="/user/marketplace" className="btn-secondary block w-full py-3 text-center">
+            Continue Shopping
           </Link>
         </div>
       </div>

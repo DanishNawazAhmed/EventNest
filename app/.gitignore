@@ -41,3 +41,11 @@ pnpm-debug.log*
 
 # OS
 Thumbs.db
+
+# Local env and TypeScript cache
+.env
+tsconfig.tsbuildinfo
+
+.vercel
+.env*
+!.env.example

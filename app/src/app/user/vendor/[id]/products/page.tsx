@@ -1,162 +1,119 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { use, useEffect, useState } from 'react';
+import { useRequireAuth } from '@/components/useRequireAuth';
+import PageShell, { HeaderLink, Loading } from '@/components/PageShell';
+import ProductCard, { Product } from '@/components/ProductCard';
+import { CATEGORY_LABELS } from '@/lib/status';
 import { useCartStore } from '@/store/cartStore';
-import Link from 'next/link';
 
-export default function VendorProducts({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const [resolvedParams, setResolvedParams] = useState<{ id: string } | null>(null);
-  const [vendor, setVendor] = useState<any>(null);
-  const [products, setProducts] = useState<any[]>([]);
+interface Vendor {
+  id: number;
+  businessName: string;
+  category: string;
+  address: string;
+}
+
+export default function VendorProducts({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { ready } = useRequireAuth('USER');
+  const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.quantity, 0));
+  const [vendor, setVendor] = useState<Vendor | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const { addItem } = useCartStore();
-  const [animatingProductId, setAnimatingProductId] = useState<number | null>(null);
-  const [addedProductId, setAddedProductId] = useState<number | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [sort, setSort] = useState('newest');
+  const [filter, setFilter] = useState('');
 
   useEffect(() => {
-    params.then(setResolvedParams);
-  }, [params]);
+    if (!ready) return;
+    const vendorId = Number(id);
+    if (!Number.isInteger(vendorId) || vendorId <= 0) {
+      setNotFound(true);
+      setLoading(false);
+      return;
+    }
 
-  useEffect(() => {
-    if (!resolvedParams?.id) return;
-
-    const fetchData = async () => {
+    (async () => {
       try {
-        // Fetch vendor details
-        const vendorsRes = await fetch(`/api/vendors`);
-        const vendors = await vendorsRes.json();
-        const foundVendor = vendors.find(
-          (v: any) => v.id === parseInt(resolvedParams.id)
-        );
-        setVendor(foundVendor);
-
-        // Fetch products for this vendor
-        const productsRes = await fetch(
-          `/api/products?vendorId=${resolvedParams.id}`
-        );
-        const productsData = await productsRes.json();
-        setProducts(productsData);
+        const [vendorRes, productsRes] = await Promise.all([
+          fetch(`/api/vendors?id=${vendorId}`),
+          fetch(`/api/products?vendorId=${vendorId}&sort=${sort}`),
+        ]);
+        const vendors: Vendor[] = vendorRes.ok ? await vendorRes.json() : [];
+        if (!vendors[0]) {
+          setNotFound(true);
+          return;
+        }
+        setVendor(vendors[0]);
+        setProducts(productsRes.ok ? await productsRes.json() : []);
       } catch (error) {
         console.error('Error fetching data:', error);
       } finally {
         setLoading(false);
       }
-    };
+    })();
+  }, [ready, id, sort]);
 
-    fetchData();
-  }, [resolvedParams?.id]);
+  if (!ready || loading) return <Loading label="Loading vendor products..." />;
 
-  const handleAddToCart = (product: any) => {
-    addItem({
-      productId: product.id,
-      vendorId: product.vendorId,
-      name: product.name,
-      price: product.price,
-      quantity: 1,
-      imageUrl: product.imageUrl,
-    });
-
-    // Simple button animation + inline message when item is added
-    setAnimatingProductId(product.id);
-    setAddedProductId(product.id);
-    setTimeout(() => {
-      setAnimatingProductId((current) =>
-        current === product.id ? null : current
-      );
-      setAddedProductId((current) =>
-        current === product.id ? null : current
-      );
-    }, 800);
-  };
-
-  if (loading) {
+  if (notFound || !vendor) {
     return (
-      <div className="container-page min-h-screen flex items-center justify-center">
-        <div>Loading vendor products...</div>
-      </div>
+      <PageShell title="Vendor not found" actions={<HeaderLink href="/user/marketplace">Back to Vendors</HeaderLink>}>
+        <p className="text-gray-600">This vendor does not exist or was removed.</p>
+      </PageShell>
     );
   }
 
-  return (
-    <div className="container-page min-h-screen">
-      {/* Header */}
-      <div className="bg-primary text-white shadow-md">
-        <div className="max-w-7xl mx-auto px-6 py-6">
-          <div className="flex justify-between items-center">
-            <div>
-              <Link href="/user/marketplace">
-                <button className="text-white hover:underline mb-2">
-                  ← Back to Vendors
-                </button>
-              </Link>
-              <h1 className="text-3xl font-bold">
-                {vendor?.businessName}
-              </h1>
-            </div>
-            <Link href="/user/home">
-              <button className="px-6 py-2 bg-white text-primary rounded-lg font-medium hover:bg-gray-100 transition-colors">
-                Back to Home
-              </button>
-            </Link>
-          </div>
-        </div>
-      </div>
+  const shown = filter.trim()
+    ? products.filter((p) =>
+        `${p.name} ${p.description ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())
+      )
+    : products;
+  const category = CATEGORY_LABELS[vendor.category];
 
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        {products.length === 0 ? (
-          <div className="text-center py-10">
-            <p className="text-gray-600">No products available from this vendor.</p>
+  return (
+    <PageShell
+      title={vendor.businessName}
+      subtitle={`${category ? `${category.icon} ${category.label} · ` : ''}📍 ${vendor.address}`}
+      actions={
+        <>
+          <HeaderLink href="/user/marketplace">← Vendors</HeaderLink>
+          <HeaderLink href="/user/cart">Cart ({cartCount})</HeaderLink>
+        </>
+      }
+    >
+      {products.length === 0 ? (
+        <p className="text-gray-600 text-center py-10">No products available from this vendor.</p>
+      ) : (
+        <>
+          <div className="flex flex-col sm:flex-row gap-3 mb-8">
+            <input
+              type="search"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Filter this vendor's products"
+              className="input-field flex-1"
+              aria-label="Filter products"
+            />
+            <select value={sort} onChange={(e) => setSort(e.target.value)} className="input-field sm:w-48" aria-label="Sort">
+              <option value="newest">Newest</option>
+              <option value="price-asc">Price: low to high</option>
+              <option value="price-desc">Price: high to low</option>
+              <option value="name">Name A–Z</option>
+            </select>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {products.map((product) => (
-              <div key={product.id} className="card">
-                {product.imageUrl && (
-                  <img
-                    src={product.imageUrl}
-                    alt={product.name}
-                    className="w-full h-48 object-cover rounded-lg mb-4"
-                  />
-                )}
-                <h3 className="text-lg font-bold text-gray-800 mb-2">
-                  {product.name}
-                </h3>
-                {product.description && (
-                  <p className="text-gray-600 text-sm mb-3">
-                    {product.description.substring(0, 100)}
-                    {product.description.length > 100 ? '...' : ''}
-                  </p>
-                )}
-                <div className="flex justify-between items-center mb-4">
-                  <p className="text-2xl font-bold text-primary">
-                    ₹{product.price}
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <button
-                    onClick={() => handleAddToCart(product)}
-                    className={`btn-primary w-full transition-transform duration-150 ${
-                      animatingProductId === product.id ? 'scale-95' : ''
-                    }`}
-                  >
-                    Add to Cart
-                  </button>
-                  {addedProductId === product.id && (
-                    <p className="text-sm text-green-600 text-center">
-                      Added to the cart
-                    </p>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+          {shown.length === 0 ? (
+            <p className="text-gray-600">No products match “{filter}”.</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {shown.map((product) => (
+                <ProductCard key={product.id} product={{ ...product, vendor: product.vendor ?? { ...vendor } }} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </PageShell>
   );
 }

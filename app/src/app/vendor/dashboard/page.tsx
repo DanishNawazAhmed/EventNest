@@ -1,526 +1,378 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useAuthStore } from '@/store/authStore';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRequireAuth } from '@/components/useRequireAuth';
+import PageShell, { Alert, HeaderButton, Loading, TabButton } from '@/components/PageShell';
+import ProductForm, { ProductFormValues } from '@/components/ProductForm';
+import { StatusBadge } from '@/components/OrderStatus';
+import { apiFetch, errorMessage, formatINR } from '@/lib/api';
+import { CATEGORY_LABELS, ORDER_STATUS_OPTIONS, statusLabel } from '@/lib/status';
 
 type TabType = 'items' | 'add-item' | 'transactions';
 
+interface VendorInfo {
+  vendor: { id: number; businessName: string; category: string; address: string };
+  stats: { productCount: number; totalOrders: number; ordersByStatus: Record<string, number>; revenue: number };
+}
+
+interface VendorProduct {
+  id: number;
+  name: string;
+  price: number;
+  imageUrl: string | null;
+  description: string | null;
+}
+
+interface VendorOrder {
+  id: number;
+  status: string;
+  totalAmount: number;
+  paymentMethod: string | null;
+  createdAt: string;
+  shippingName: string | null;
+  shippingAddress: string | null;
+  shippingCity: string | null;
+  shippingState: string | null;
+  shippingPinCode: string | null;
+  user: { name: string; email: string };
+  orderItems: { id: number; productName: string; quantity: number; priceAtPurchase: number }[];
+}
+
 export default function VendorDashboard() {
-  const { user, logout } = useAuthStore();
-  const router = useRouter();
-  const [mounted, setMounted] = useState(false);
+  const { ready, user, signOut } = useRequireAuth('VENDOR');
   const [activeTab, setActiveTab] = useState<TabType>('items');
+  const [info, setInfo] = useState<VendorInfo | null>(null);
+  const [infoError, setInfoError] = useState('');
+
+  const loadInfo = useCallback(async () => {
+    const res = await apiFetch('/api/vendors/me');
+    if (res.ok) setInfo(await res.json());
+    else setInfoError(await errorMessage(res, 'Could not load your shop'));
+  }, []);
 
   useEffect(() => {
-    setMounted(true);
-    const token = localStorage.getItem('authToken');
-    if (!token) {
-      router.push('/login');
-    }
-  }, [router]);
+    if (ready) loadInfo();
+  }, [ready, loadInfo]);
 
-  const handleLogout = () => {
-    logout();
-    localStorage.removeItem('authToken');
-    router.push('/');
-  };
+  if (!ready) return <Loading />;
 
-  if (!mounted) return null;
+  const cat = info ? CATEGORY_LABELS[info.vendor.category] : undefined;
+  const pending = info?.stats.ordersByStatus.PENDING ?? 0;
 
   return (
-    <div className="container-page min-h-screen">
-      {/* Header */}
-      <div className="bg-primary text-white shadow-md">
-        <div className="max-w-7xl mx-auto px-6 py-6">
-          <div className="flex justify-between items-center mb-6">
-            <h1 className="text-3xl font-bold">Welcome {user?.name}!</h1>
-            <button
-              onClick={handleLogout}
-              className="bg-white text-primary px-6 py-2 rounded-lg font-medium hover:bg-gray-100 transition-colors"
-            >
-              Logout
-            </button>
-          </div>
-
-          {/* Navigation Buttons */}
-          <div className="flex gap-3 flex-wrap">
-            <button
-              onClick={() => setActiveTab('items')}
-              className={`px-6 py-2 rounded-lg font-medium transition-colors ${
-                activeTab === 'items'
-                  ? 'bg-white text-primary'
-                  : 'bg-blue-600 text-white hover:bg-blue-700'
-              }`}
-            >
-              Your Items
-            </button>
-            <button
-              onClick={() => setActiveTab('add-item')}
-              className={`px-6 py-2 rounded-lg font-medium transition-colors ${
-                activeTab === 'add-item'
-                  ? 'bg-white text-primary'
-                  : 'bg-blue-600 text-white hover:bg-blue-700'
-              }`}
-            >
-              Add New Item
-            </button>
-            <button
-              onClick={() => setActiveTab('transactions')}
-              className={`px-6 py-2 rounded-lg font-medium transition-colors ${
-                activeTab === 'transactions'
-                  ? 'bg-white text-primary'
-                  : 'bg-blue-600 text-white hover:bg-blue-700'
-              }`}
-            >
-              Transaction
-            </button>
-          </div>
+    <PageShell
+      title={`Welcome ${user?.name}!`}
+      subtitle={info ? `${cat?.icon ?? ''} ${info.vendor.businessName} · ${cat?.label ?? info.vendor.category}` : undefined}
+      actions={<HeaderButton onClick={signOut}>Logout</HeaderButton>}
+      nav={
+        <>
+          <TabButton active={activeTab === 'items'} onClick={() => setActiveTab('items')}>
+            Your Items
+          </TabButton>
+          <TabButton active={activeTab === 'add-item'} onClick={() => setActiveTab('add-item')}>
+            Add New Item
+          </TabButton>
+          <TabButton active={activeTab === 'transactions'} onClick={() => setActiveTab('transactions')}>
+            Orders{pending > 0 ? ` (${pending} new)` : ''}
+          </TabButton>
+        </>
+      }
+    >
+      {infoError && <Alert>{infoError}</Alert>}
+      {info && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <Stat label="Products" value={info.stats.productCount} />
+          <Stat label="Total orders" value={info.stats.totalOrders} />
+          <Stat label="Waiting for you" value={pending} highlight={pending > 0} />
+          <Stat label="Revenue" value={formatINR(info.stats.revenue)} />
         </div>
-      </div>
+      )}
 
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        {activeTab === 'items' && <YourItemsTab />}
-        {activeTab === 'add-item' && <AddNewItemTab />}
-        {activeTab === 'transactions' && <TransactionsTab />}
-      </div>
+      {activeTab === 'items' && <YourItemsTab vendorId={info?.vendor.id} onChange={loadInfo} />}
+      {activeTab === 'add-item' && <AddNewItemTab onAdded={loadInfo} />}
+      {activeTab === 'transactions' && <TransactionsTab onChange={loadInfo} />}
+    </PageShell>
+  );
+}
+
+function Stat({ label, value, highlight = false }: { label: string; value: React.ReactNode; highlight?: boolean }) {
+  return (
+    <div className={`card ${highlight ? 'ring-2 ring-yellow-300' : ''}`}>
+      <p className="text-gray-600 text-sm font-semibold mb-1">{label}</p>
+      <p className="text-2xl sm:text-3xl font-bold text-primary break-words">{value}</p>
     </div>
   );
 }
 
-function YourItemsTab() {
-  const { user } = useAuthStore();
-  const [products, setProducts] = useState<any[]>([]);
+function YourItemsTab({ vendorId, onChange }: { vendorId?: number; onChange: () => void }) {
+  const [products, setProducts] = useState<VendorProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    const fetchProducts = async () => {
+    if (!vendorId) return;
+    (async () => {
       try {
-        // First, get vendor info
-        const vendorsRes = await fetch(`/api/vendors`);
-        const vendors = await vendorsRes.json();
-        const myVendor = vendors.find(
-          (v: any) => v.userId === user?.id
-        );
-
-        if (myVendor) {
-          const productsRes = await fetch(
-            `/api/products?vendorId=${myVendor.id}`
-          );
-          const productsData = await productsRes.json();
-          setProducts(productsData);
-        }
-      } catch (error) {
-        console.error('Error fetching products:', error);
+        const res = await apiFetch(`/api/products?vendorId=${vendorId}`);
+        if (!res.ok) throw new Error(await errorMessage(res, 'Failed to load products'));
+        setProducts(await res.json());
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load products');
       } finally {
         setLoading(false);
       }
-    };
-
-    if (user?.id) {
-      fetchProducts();
-    }
-  }, [user?.id]);
+    })();
+  }, [vendorId]);
 
   const handleDelete = async (productId: number) => {
-    if (!confirm('Are you sure you want to delete this product?')) return;
-
-    try {
-      await fetch(`/api/products/${productId}`, { method: 'DELETE' });
-      setProducts(products.filter((p) => p.id !== productId));
-    } catch (error) {
-      console.error('Error deleting product:', error);
+    if (!confirm('Delete this product? Past orders keep their details.')) return;
+    setError('');
+    const res = await apiFetch(`/api/products/${productId}`, { method: 'DELETE' });
+    if (!res.ok) {
+      setError(await errorMessage(res, 'Failed to delete product'));
+      return;
     }
+    setProducts((prev) => prev.filter((p) => p.id !== productId));
+    onChange();
   };
 
-  if (loading) {
-    return <div className="text-center py-10">Loading...</div>;
-  }
-
-  if (products.length === 0) {
-    return (
-      <div className="text-center py-10">
-        <p className="text-gray-600 mb-4">No products added yet.</p>
-        <p className="text-gray-500">Click &quot;Add New Item&quot; to add your first product.</p>
-      </div>
-    );
-  }
+  if (!vendorId || loading) return <Loading label="Loading your items..." />;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {products.map((product) => (
-        <div key={product.id} className="card">
-          {product.imageUrl && (
-            <img
-              src={product.imageUrl}
-              alt={product.name}
-              className="w-full h-48 object-cover rounded-lg mb-4"
-            />
-          )}
-          <h3 className="text-xl font-bold text-gray-800 mb-2">
-            {product.name}
-          </h3>
-          <p className="text-gray-600 mb-2">{product.description}</p>
-          <p className="text-2xl font-bold text-primary mb-4">
-            ₹{product.price}
-          </p>
-          <div className="flex gap-3">
-            <Link
-              href={`/vendor/dashboard/edit-product/${product.id}`}
-              className="flex-1"
-            >
-              <button className="btn-primary w-full">Update</button>
-            </Link>
-            <button
-              onClick={() => handleDelete(product.id)}
-              className="flex-1 btn-secondary"
-            >
-              Delete
-            </button>
-          </div>
+    <>
+      {error && <Alert>{error}</Alert>}
+      {products.length === 0 ? (
+        <div className="card text-center py-10">
+          <p className="text-gray-600 mb-2">No products added yet.</p>
+          <p className="text-gray-500">Open &quot;Add New Item&quot; to add your first product.</p>
         </div>
-      ))}
-    </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {products.map((product) => (
+            <div key={product.id} className="card flex flex-col">
+              {product.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={product.imageUrl}
+                  alt={product.name}
+                  className="w-full h-48 object-cover rounded-lg mb-4"
+                  onError={(e) => (e.currentTarget.style.display = 'none')}
+                />
+              )}
+              <h3 className="text-xl font-bold text-gray-800 mb-2">{product.name}</h3>
+              {product.description && <p className="text-gray-600 mb-2 flex-1">{product.description}</p>}
+              <p className="text-2xl font-bold text-primary mb-4">{formatINR(product.price)}</p>
+              <div className="flex gap-3 mt-auto">
+                <Link href={`/vendor/dashboard/edit-product/${product.id}`} className="flex-1 btn-primary text-center">
+                  Update
+                </Link>
+                <button onClick={() => handleDelete(product.id)} className="flex-1 btn-secondary">
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
-function AddNewItemTab() {
-  const { user } = useAuthStore();
-  const [formData, setFormData] = useState({
-    productName: '',
-    price: '',
-    imageUrl: '',
-    description: '',
-  });
-  const [loading, setLoading] = useState(false);
+function AddNewItemTab({ onAdded }: { onAdded: () => void }) {
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (values: ProductFormValues) => {
     setError('');
     setSuccess('');
-    setLoading(true);
-
+    setBusy(true);
     try {
-      // Get vendor ID
-      const vendorsRes = await fetch(`/api/vendors`);
-      const vendors = await vendorsRes.json();
-      const myVendor = vendors.find(
-        (v: any) => v.userId === user?.id
-      );
-
-      if (!myVendor) {
-        setError('Vendor information not found');
-        setLoading(false);
-        return;
+      const res = await apiFetch('/api/products', { method: 'POST', body: JSON.stringify(values) });
+      if (!res.ok) {
+        setError(await errorMessage(res, 'Failed to add product'));
+        return false;
       }
-
-      const response = await fetch('/api/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...formData,
-          vendorId: myVendor.id,
-        }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        setError(data.message || 'Failed to add product');
-        setLoading(false);
-        return;
-      }
-
       setSuccess('Product added successfully!');
-      setFormData({
-        productName: '',
-        price: '',
-        imageUrl: '',
-        description: '',
-      });
-
+      onAdded();
       setTimeout(() => setSuccess(''), 3000);
-    } catch (err) {
-      setError('An error occurred');
+      return true;
+    } catch {
+      setError('Something went wrong. Please try again.');
+      return false;
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
   return (
     <div className="card max-w-2xl">
       <h2 className="text-2xl font-bold text-gray-800 mb-6">Add New Item</h2>
-
-      {error && (
-        <div className="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg">
-          {error}
-        </div>
-      )}
-
-      {success && (
-        <div className="mb-4 p-4 bg-green-50 border border-green-200 text-green-700 rounded-lg">
-          {success}
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Product Name
-          </label>
-          <input
-            type="text"
-            name="productName"
-            value={formData.productName}
-            onChange={handleChange}
-            placeholder="Enter product name"
-            className="input-field"
-            required
-            disabled={loading}
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Price
-          </label>
-          <input
-            type="number"
-            name="price"
-            value={formData.price}
-            onChange={handleChange}
-            placeholder="Enter price"
-            className="input-field"
-            step="0.01"
-            required
-            disabled={loading}
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Product Image URL
-          </label>
-          <input
-            type="url"
-            name="imageUrl"
-            value={formData.imageUrl}
-            onChange={handleChange}
-            placeholder="https://example.com/image.jpg"
-            className="input-field"
-            disabled={loading}
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Description
-          </label>
-          <textarea
-            name="description"
-            value={formData.description}
-            onChange={handleChange}
-            placeholder="Enter product description"
-            className="input-field"
-            rows={4}
-            disabled={loading}
-          />
-        </div>
-
-        <button
-          type="submit"
-          className="btn-primary w-full disabled:opacity-50"
-          disabled={loading}
-        >
-          {loading ? 'Adding...' : 'Add Product'}
-        </button>
-      </form>
+      {error && <Alert>{error}</Alert>}
+      {success && <Alert kind="success">{success}</Alert>}
+      <ProductForm submitLabel="Add Product" busyLabel="Adding..." busy={busy} onSubmit={handleSubmit} />
     </div>
   );
 }
 
-function TransactionsTab() {
-  const { user } = useAuthStore();
-  const [orders, setOrders] = useState<any[]>([]);
+function TransactionsTab({ onChange }: { onChange: () => void }) {
+  const [orders, setOrders] = useState<VendorOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<number | null>(null);
   const [statusMap, setStatusMap] = useState<Record<number, string>>({});
   const [error, setError] = useState('');
-
-  const statusOptions = [
-    'PENDING',
-    'RECEIVED',
-    'READY_FOR_SHIPPING',
-    'OUT_FOR_DELIVERY',
-    'DELIVERED',
-  ];
+  const [filter, setFilter] = useState('ALL');
 
   useEffect(() => {
-    const fetchOrders = async () => {
+    (async () => {
       try {
-        // Get vendor ID first
-        const vendorsRes = await fetch(`/api/vendors`);
-        const vendors = await vendorsRes.json();
-        const myVendor = vendors.find(
-          (v: any) => v.userId === user?.id
-        );
-
-        if (myVendor) {
-          const ordersRes = await fetch(
-            `/api/orders?vendorId=${myVendor.id}`
-          );
-          const ordersData = await ordersRes.json();
-          setOrders(ordersData);
-          
-          // Initialize status map with current statuses
-          const initialStatusMap: Record<number, string> = {};
-          ordersData.forEach((order: any) => {
-            initialStatusMap[order.id] = order.status;
-          });
-          setStatusMap(initialStatusMap);
-        }
+        const res = await apiFetch('/api/orders');
+        if (!res.ok) throw new Error(await errorMessage(res, 'Failed to load orders'));
+        const data: VendorOrder[] = await res.json();
+        setOrders(data);
+        setStatusMap(Object.fromEntries(data.map((o) => [o.id, o.status])));
       } catch (err) {
-        console.error('Error fetching orders:', err);
-        setError('Failed to load orders');
+        setError(err instanceof Error ? err.message : 'Failed to load orders');
       } finally {
         setLoading(false);
       }
-    };
-
-    if (user?.id) {
-      fetchOrders();
-    }
-  }, [user?.id]);
-
-  const handleStatusChange = (orderId: number, newStatus: string) => {
-    setStatusMap((prev) => ({
-      ...prev,
-      [orderId]: newStatus,
-    }));
-  };
+    })();
+  }, []);
 
   const handleUpdateStatus = async (orderId: number) => {
+    const status = statusMap[orderId];
+    if (status === 'CANCELLED' && !confirm(`Cancel order #${orderId}? This cannot be undone.`)) return;
     setUpdating(orderId);
     setError('');
-
     try {
-      const response = await fetch(`/api/orders/${orderId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: statusMap[orderId] }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        setError(data.message || 'Failed to update status');
-        setUpdating(null);
+      const res = await apiFetch(`/api/orders/${orderId}`, { method: 'PUT', body: JSON.stringify({ status }) });
+      if (!res.ok) {
+        setError(await errorMessage(res, 'Failed to update status'));
         return;
       }
-
-      // Update orders list
-      setOrders(
-        orders.map((order) =>
-          order.id === orderId
-            ? { ...order, status: statusMap[orderId] }
-            : order
-        )
-      );
-
-      setUpdating(null);
-    } catch (err) {
-      console.error('Error updating status:', err);
-      setError('An error occurred while updating status');
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
+      onChange();
+    } catch {
+      setError('Something went wrong while updating the status');
+    } finally {
       setUpdating(null);
     }
   };
 
-  if (loading) {
-    return <div className="text-center py-10">Loading...</div>;
-  }
+  if (loading) return <Loading label="Loading orders..." />;
 
   if (orders.length === 0) {
     return (
-      <div className="text-center py-10">
+      <div className="card text-center py-10">
         <p className="text-gray-600">No orders yet.</p>
       </div>
     );
   }
 
+  const shown = filter === 'ALL' ? orders : orders.filter((o) => o.status === filter);
+
   return (
     <div className="space-y-6">
-      {error && (
-        <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg">
-          {error}
-        </div>
-      )}
+      {error && <Alert>{error}</Alert>}
 
-      {orders.map((order) => (
-        <div key={order.id} className="card">
-          <div className="flex justify-between items-start mb-4">
-            <div>
-              <h3 className="text-xl font-bold text-gray-800">
-                Order #{order.id}
-              </h3>
-              <p className="text-gray-600 text-sm">
-                Customer: {order.user.name} ({order.user.email})
-              </p>
+      <div className="flex flex-wrap gap-2">
+        {['ALL', ...ORDER_STATUS_OPTIONS].map((s) => (
+          <button
+            key={s}
+            onClick={() => setFilter(s)}
+            className={`px-3 py-1.5 rounded-full text-sm font-medium ${
+              filter === s ? 'bg-primary text-white' : 'bg-white text-gray-700 border hover:bg-gray-50'
+            }`}
+          >
+            {s === 'ALL' ? 'All' : statusLabel(s)}
+          </button>
+        ))}
+      </div>
+
+      {shown.length === 0 && <p className="text-gray-600">No orders with this status.</p>}
+
+      {shown.map((order) => {
+        const final = order.status === 'DELIVERED' || order.status === 'CANCELLED';
+        return (
+          <div key={order.id} className="card">
+            <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
+              <div className="min-w-0">
+                <h3 className="text-xl font-bold text-gray-800">Order #{order.id}</h3>
+                <p className="text-gray-600 text-sm break-words">
+                  Customer: {order.user.name} ({order.user.email})
+                </p>
+                <p className="text-gray-500 text-xs mt-1">
+                  {new Date(order.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
+                  {order.paymentMethod === 'UPI' ? 'UPI' : 'Cash on Delivery'}
+                </p>
+              </div>
+              <div className="text-right space-y-2">
+                <StatusBadge status={order.status} />
+                <p className="text-xl font-bold text-primary">{formatINR(order.totalAmount)}</p>
+              </div>
             </div>
-            <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-semibold">
-              ₹{order.totalAmount}
-            </span>
-          </div>
 
-          <div className="border-b pb-4 mb-4">
-            <p className="text-gray-700">
-              <span className="font-semibold">Items:</span> {order.orderItems.length} item(s)
-            </p>
-          </div>
+            <div className="border-y py-4 mb-4 grid md:grid-cols-2 gap-4 text-sm">
+              <div>
+                <p className="font-semibold text-gray-800 mb-2">Items</p>
+                <ul className="space-y-1 text-gray-600">
+                  {order.orderItems.map((item) => (
+                    <li key={item.id} className="flex justify-between gap-3">
+                      <span>
+                        {item.productName} × {item.quantity}
+                      </span>
+                      <span>{formatINR(item.priceAtPurchase * item.quantity)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {order.shippingAddress && (
+                <div>
+                  <p className="font-semibold text-gray-800 mb-2">Deliver to</p>
+                  <p className="text-gray-600">
+                    {order.shippingName}
+                    <br />
+                    {order.shippingAddress}
+                    <br />
+                    {order.shippingCity}, {order.shippingState} - {order.shippingPinCode}
+                  </p>
+                </div>
+              )}
+            </div>
 
-          <div className="bg-gray-50 p-4 rounded-lg mb-4">
-            <p className="font-semibold text-gray-800 mb-3">Update Order Status</p>
-            <div className="space-y-2 mb-4">
-              {statusOptions.map((status) => (
-                <label key={status} className="flex items-center cursor-pointer">
-                  <input
-                    type="radio"
-                    name={`status-${order.id}`}
-                    value={status}
-                    checked={statusMap[order.id] === status}
-                    onChange={() => handleStatusChange(order.id, status)}
-                    disabled={updating === order.id}
-                    className="w-4 h-4"
-                  />
-                  <span className="ml-3 text-gray-700">
-                    {status
-                      .replace(/_/g, ' ')
-                      .replace(/\b\w/g, (l) => l.toUpperCase())}
-                  </span>
+            {final ? (
+              <p className="text-sm text-gray-500">This order is {statusLabel(order.status).toLowerCase()} and can no longer change.</p>
+            ) : (
+              <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
+                <label htmlFor={`status-${order.id}`} className="font-semibold text-gray-800">
+                  Update status
                 </label>
-              ))}
-            </div>
-            <button
-              onClick={() => handleUpdateStatus(order.id)}
-              disabled={updating === order.id || statusMap[order.id] === order.status}
-              className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {updating === order.id ? 'Updating...' : 'Update Status'}
-            </button>
+                <select
+                  id={`status-${order.id}`}
+                  value={statusMap[order.id] ?? order.status}
+                  onChange={(e) => setStatusMap((prev) => ({ ...prev, [order.id]: e.target.value }))}
+                  disabled={updating === order.id}
+                  className="input-field sm:max-w-xs"
+                >
+                  {ORDER_STATUS_OPTIONS.map((s) => (
+                    <option key={s} value={s}>
+                      {statusLabel(s)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => handleUpdateStatus(order.id)}
+                  disabled={updating === order.id || statusMap[order.id] === order.status}
+                  className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {updating === order.id ? 'Updating...' : 'Save'}
+                </button>
+              </div>
+            )}
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

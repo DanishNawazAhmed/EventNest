@@ -1,14 +1,16 @@
 'use client';
 
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 
 export interface CartItem {
   productId: number;
   vendorId: number;
+  vendorName?: string;
   name: string;
   price: number;
   quantity: number;
-  imageUrl?: string;
+  imageUrl?: string | null;
 }
 
 interface CartStore {
@@ -21,55 +23,58 @@ interface CartStore {
   getItemCount: () => number;
 }
 
-export const useCartStore = create<CartStore>((set, get) => ({
-  items: [],
+const MAX_QUANTITY = 1000;
 
-  addItem: (item: CartItem) => {
-    set((state) => {
-      const existingItem = state.items.find((i) => i.productId === item.productId);
+// The cart is saved in localStorage so it survives a page refresh.
+export const useCartStore = create<CartStore>()(
+  persist(
+    (set, get) => ({
+      items: [],
 
-      if (existingItem) {
-        return {
+      addItem: (item) => {
+        set((state) => {
+          const existing = state.items.find((i) => i.productId === item.productId);
+          if (existing) {
+            return {
+              items: state.items.map((i) =>
+                i.productId === item.productId
+                  ? { ...i, quantity: Math.min(MAX_QUANTITY, i.quantity + item.quantity) }
+                  : i
+              ),
+            };
+          }
+          return { items: [...state.items, item] };
+        });
+      },
+
+      removeItem: (productId) => {
+        set((state) => ({ items: state.items.filter((i) => i.productId !== productId) }));
+      },
+
+      updateQuantity: (productId, quantity) => {
+        if (quantity <= 0) {
+          get().removeItem(productId);
+          return;
+        }
+        set((state) => ({
           items: state.items.map((i) =>
-            i.productId === item.productId
-              ? { ...i, quantity: i.quantity + item.quantity }
-              : i
+            i.productId === productId ? { ...i, quantity: Math.min(MAX_QUANTITY, quantity) } : i
           ),
-        };
-      }
+        }));
+      },
 
-      return { items: [...state.items, item] };
-    });
-  },
+      clearCart: () => set({ items: [] }),
 
-  removeItem: (productId: number) => {
-    set((state) => ({
-      items: state.items.filter((i) => i.productId !== productId),
-    }));
-  },
+      getTotal: () => get().items.reduce((total, item) => total + item.price * item.quantity, 0),
 
-  updateQuantity: (productId: number, quantity: number) => {
-    if (quantity <= 0) {
-      get().removeItem(productId);
-      return;
+      getItemCount: () => get().items.reduce((count, item) => count + item.quantity, 0),
+    }),
+    {
+      name: 'acxiom-cart',
+      // Loaded after the first render by <StoreHydrator /> to avoid SSR mismatches.
+      skipHydration: true,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({ items: state.items }),
     }
-
-    set((state) => ({
-      items: state.items.map((i) =>
-        i.productId === productId ? { ...i, quantity } : i
-      ),
-    }));
-  },
-
-  clearCart: () => set({ items: [] }),
-
-  getTotal: () => {
-    const state = get();
-    return state.items.reduce((total, item) => total + item.price * item.quantity, 0);
-  },
-
-  getItemCount: () => {
-    const state = get();
-    return state.items.reduce((count, item) => count + item.quantity, 0);
-  },
-}));
+  )
+);
