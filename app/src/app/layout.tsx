@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'EventNest – Event Management System',
+  title: 'EventNest',
   description: 'EventNest: an event management marketplace with Admin, Vendor, and User roles',
 };
 

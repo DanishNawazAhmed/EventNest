@@ -1,4 +1,4 @@
-# Technical Event Management System (app)
+# EventNest (app)
 
 This folder holds the Next.js app. See the [main README](../README.md) for features, the live demo, setup steps and environment variables.
 

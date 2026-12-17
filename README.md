@@ -1,4 +1,4 @@
-# EventNest – Event Management System
+# EventNest
 
 A full-stack event marketplace with three roles. **Users** browse event vendors (catering, florists, decoration, lighting), order services and manage a guest list. **Vendors** list products and process orders. **Admins** manage everyone.
 

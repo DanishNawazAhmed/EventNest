@@ -1,4 +1,4 @@
-// Prisma schema for the Event Management System.
+// Prisma schema for EventNest.
 // Uses PostgreSQL (for example a free Neon database) so data survives on Vercel.
 
 generator client {
